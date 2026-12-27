@@ -32,3 +32,5 @@ senselab kb search TH100
 
 项目自有代码采用 [Apache-2.0](LICENSE)，第三方声明见 [NOTICE](NOTICE.md)。
 运行 `make cli-bundle` 构建当前平台离线安装包。构建机需安装 Rust 文档组件（rustup component add rust-docs），以便附带标准库版权声明。解压后可用 `shasum -a 256 -c SHA256SUMS` 校验文件，核对可信来源后再运行安装脚本。
+
+交叉打包 Linux 时需安装 cargo-zigbuild、Zig 和对应 Rust 目标。运行 `python3 tools/bundle_cli.py --target aarch64-unknown-linux-musl`，x86_64 使用 `x86_64-unknown-linux-musl`。脚本重映射编译路径并检查本地路径残留。请使用生成的归档作为分发包。

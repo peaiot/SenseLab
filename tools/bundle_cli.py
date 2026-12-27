@@ -1,6 +1,8 @@
 """Package the CLI, Cargo dependency notices and toolchain licenses, without local data."""
 import argparse
 import hashlib
+import io
+import os
 import json
 from pathlib import Path
 import platform
@@ -40,6 +42,26 @@ def notices():
     return files
 
 
+def build(target):
+    env = os.environ.copy()
+    flags = env.get("CARGO_ENCODED_RUSTFLAGS")
+    if flags is None:
+        flags = "\x1f".join(env.get("RUSTFLAGS", "").split())
+    paths = [(Path.home(), "/builder"), (Path.cwd().resolve(), "/src")]
+    if "CARGO_HOME" in env:
+        paths.append((Path(env["CARGO_HOME"]).resolve(), "/cargo"))
+    remap = [f"--remap-path-prefix={path}={dest}" for path, dest in paths]
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(filter(None, [flags, *remap]))
+    args = ["cargo", "zigbuild" if target else "build", "--release", "--locked",
+            "--manifest-path", "clients/cli/Cargo.toml", "--target-dir", "clients/cli/target"]
+    if target:
+        args += ["--target", target]
+    subprocess.run(args, env=env, check=True)
+    binary = Path("clients/cli/target") / (target or "") / "release/senselab"
+    label = ("Linux-" + target.split("-")[0]) if target else f"{platform.system()}-{platform.machine()}"
+    return binary, label
+
+
 def bundle(binary, label, sources):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", label):
         raise ValueError("invalid platform")
@@ -51,6 +73,11 @@ def bundle(binary, label, sources):
         files[name] = (sources / name).read_bytes()
     mono = "third_party/monocypher/LICENCE.md"
     files[mono] = Path(mono).read_bytes()
+    markers = [b"/Users/", b"/Volumes/", str(Path.cwd().resolve()).encode()]
+    if Path.home() != Path("/"):
+        markers.append((str(Path.home()) + "/").encode())
+    if any(marker in files["senselab"] for marker in markers):
+        raise ValueError("local build path in CLI binary")
     files["SHA256SUMS"] = "".join(
         f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in sorted(files.items())
     ).encode()
@@ -59,7 +86,6 @@ def bundle(binary, label, sources):
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         temp = Path(tmp) / out.name
         with tarfile.open(temp, "w:gz") as tar:
-            import io
             for name, data in sorted(files.items()):
                 entry = tarfile.TarInfo(name)
                 entry.size = len(data)
@@ -71,8 +97,7 @@ def bundle(binary, label, sources):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("clients/cli/target/release/senselab"))
-    parser.add_argument("--platform", default=f"{platform.system()}-{platform.machine()}")
+    parser.add_argument("--target", choices=("aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"))
     parser.add_argument("--notices", type=Path, default=Path("."))
     args = parser.parse_args()
-    bundle(args.binary, args.platform, args.notices)
+    bundle(*build(args.target), args.notices)

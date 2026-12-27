@@ -40,5 +40,5 @@ check: test-core test-cli test-sim
 install-cli:
 	sh clients/cli/install.sh
 
-cli-bundle: cli
+cli-bundle:
 	python3 tools/bundle_cli.py
