@@ -2,6 +2,19 @@
 
 ## 安装和升级
 
+### 使用 GitHub Release
+
+正式版可从 https://github.com/peaiot/SenseLab/releases 下载。安装前可先查看脚本。下例以 v0.2.0 为例，需等该版本发布后使用。
+
+```sh
+curl -fsSL https://github.com/peaiot/SenseLab/releases/download/v0.2.0/install.sh -o install-senselab.sh &&
+  SENSELAB_VERSION=v0.2.0 PREFIX="$HOME/.local" sh install-senselab.sh
+```
+
+省略 SENSELAB_VERSION 时读取最新正式版的 VERSION。可用 SENSELAB_SHA256 指定从可信渠道独立取得的安装包摘要（64 位小写十六进制）。同一 Release 的 SHA256SUMS 可以检查传输完整性，不能独立证明发布者身份。
+
+### 从源码安装
+
 在 SenseLab 仓库根目录执行。需要 Rust 1.89 以上、Cargo、Make 和 C17 编译器。默认安装到当前用户的 `~/.local/bin`，可用绝对路径 `PREFIX=/opt/senselab` 改安装前缀。重复执行会更新该位置的 senselab 可执行文件，保留个人库。安装器不修改 shell 配置。
 
 ```sh
@@ -12,7 +25,11 @@ senselab doctor
 senselab skill list
 ```
 
-现场电脑没有编译器时，在相同操作系统和架构的构建机上运行 `make cli-bundle`。将 `build/senselab-系统-架构.tar.gz` 复制到现场电脑的空目录，解压后执行 `sh install.sh`。请使用可信构建机生成的包。Linux 还需兼容构建机的系统动态库。已解压的包也可直接运行 `./senselab doctor`。
+### 离线安装
+
+将对应系统的压缩包和 Release 的 SHA256SUMS 一起复制到现场。解压前用 sha256sum 或 shasum -a 256 核对压缩包摘要，解压到空目录后用 `shasum -a 256 -c SHA256SUMS` 校验包内文件，再执行 `sh install.sh`。包内脚本不联网。正式 Linux 包使用静态 musl 构建。
+
+自行制作离线包时，在相同操作系统和架构的构建机上运行 `make cli-bundle`。将 `build/senselab-系统-架构.tar.gz` 复制到现场电脑的空目录，解压后执行 `sh install.sh`。请使用可信构建机生成的包。自行打包的 Linux 默认构建还需兼容构建机的系统动态库。已解压的包也可直接运行 `./senselab doctor`。
 
 可选的 Agent 操作指南用 `senselab skill install "$HOME/.agents/skills"` 安装。它创建 `senselab/SKILL.md`，遇到同名不同内容会退出，先比较本地改动。10 个内置技能无需另装。若要卸载，仅移除安装位置的 senselab 和自行安装的指南。
 

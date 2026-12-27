@@ -42,7 +42,7 @@ def notices():
     return files
 
 
-def build(target):
+def build(target, native_musl=False):
     env = os.environ.copy()
     flags = env.get("CARGO_ENCODED_RUSTFLAGS")
     if flags is None:
@@ -52,7 +52,7 @@ def build(target):
         paths.append((Path(env["CARGO_HOME"]).resolve(), "/cargo"))
     remap = [f"--remap-path-prefix={path}={dest}" for path, dest in paths]
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(filter(None, [flags, *remap]))
-    args = ["cargo", "zigbuild" if target else "build", "--release", "--locked",
+    args = ["cargo", "zigbuild" if target and not native_musl else "build", "--release", "--locked",
             "--manifest-path", "clients/cli/Cargo.toml", "--target-dir", "clients/cli/target"]
     if target:
         args += ["--target", target]
@@ -98,6 +98,11 @@ def bundle(binary, label, sources):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=("aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"))
+    parser.add_argument("--native-musl", action="store_true", help="use local musl-gcc on Linux")
     parser.add_argument("--notices", type=Path, default=Path("."))
     args = parser.parse_args()
-    bundle(*build(args.target), args.notices)
+    if args.native_musl:
+        if platform.system() != "Linux" or args.target != f"{platform.machine()}-unknown-linux-musl":
+            parser.error("--native-musl requires the matching Linux host and --target")
+        os.environ["CC"] = "musl-gcc"
+    bundle(*build(args.target, args.native_musl), args.notices)

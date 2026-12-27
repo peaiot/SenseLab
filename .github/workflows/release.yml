@@ -1,0 +1,96 @@
+name: Release CLI
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: Darwin-arm64
+          - runner: ubuntu-24.04
+            platform: Linux-x86_64
+          - runner: ubuntu-24.04-arm
+            platform: Linux-aarch64
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          test "$(uname -s)-$(uname -m)" = "$PLATFORM"
+          rustup component add rust-docs
+          make check
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          target="$(uname -m)-unknown-linux-musl"
+          rustup target add "$target"
+          python3 tools/bundle_cli.py --target "$target" --native-musl
+          readelf -l "clients/cli/target/$target/release/senselab" > "$RUNNER_TEMP/headers"
+          if grep -q INTERP "$RUNNER_TEMP/headers"; then exit 1; fi
+      - if: runner.os == 'macOS'
+        run: make cli-bundle
+      - run: make test-install
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.platform }}
+          path: build/senselab-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+  assemble:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cli-*
+          merge-multiple: true
+          path: artifacts
+      - run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            python3 tools/release.py --tag "$GITHUB_REF_NAME"
+          else
+            python3 tools/release.py
+          fi
+          (cd dist && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: assemble
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'peaiot/SenseLab'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          test "$(cat dist/VERSION)" = "$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes --title "SenseLab CLI $GITHUB_REF_NAME"

@@ -42,3 +42,8 @@ install-cli:
 
 cli-bundle:
 	python3 tools/bundle_cli.py
+
+.PHONY: test-install
+# Run against the archive produced for this host (including native Linux musl).
+test-install:
+	python3 -m unittest discover -s tests -p 'test_release.py' -v
