@@ -1,6 +1,7 @@
 [package]
 name = "senselab"
 version = "0.2.0"
+license = "Apache-2.0"
 rust-version = "1.89"
 edition = "2021"
 description = "SenseLab CLI 与 MCP 客户端（静态链接公共 C17 基础库）"

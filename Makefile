@@ -41,5 +41,4 @@ install-cli:
 	sh clients/cli/install.sh
 
 cli-bundle: cli
-	mkdir -p build
-	tar -czf "build/senselab-$$(uname -s)-$$(uname -m).tar.gz" -C "$(CURDIR)/clients/cli" install.sh README.md -C "$(CURDIR)/clients/cli/target/release" senselab -C "$(CURDIR)" NOTICE.md third_party/monocypher/LICENCE.md
+	python3 tools/bundle_cli.py

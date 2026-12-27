@@ -27,3 +27,8 @@ senselab kb search TH100
 - 修改 [演示资料](knowledge/sources/demo.th.v1.yaml) 后运行 `make compile-kb`，检查 build/packages 中的协议包和索引。内置指南在 knowledge/guides，修改后需重建 CLI。
 
 本仓库可单独构建客户端，不包含设备固件或移动应用。发布状态见 [NOTICE](NOTICE.md)。
+
+## 许可证与分发
+
+项目自有代码采用 [Apache-2.0](LICENSE)，第三方声明见 [NOTICE](NOTICE.md)。
+运行 `make cli-bundle` 构建当前平台离线安装包。构建机需安装 Rust 文档组件（rustup component add rust-docs），以便附带标准库版权声明。解压后可用 `shasum -a 256 -c SHA256SUMS` 校验文件，核对可信来源后再运行安装脚本。
