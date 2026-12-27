@@ -1,0 +1,23 @@
+{
+  "sku": "sl485-pro",
+  "firmware": true,
+  "mcu": "ESP32-S31-WROOM-1",
+  "layouts": ["s31-32"],
+  "ports": ["rs485a"],
+  "modes": ["LISTEN", "BRIDGE", "DEBUG", "JOB", "RUN", "DTU"],
+  "capabilities": {
+    "transport.usb": {"supported": true},
+    "transport.ble": {"supported": true},
+    "net.wifi": {"supported": true},
+    "net.mqtt": {"supported": true},
+    "net.subnetra": {"supported": true, "ready": false, "reason": "UNCONFIGURED", "wire_version": 1},
+    "net.cellular": {"supported": true, "modem": "EC800M-CN 候选"},
+    "transport.dtu": {"supported": true},
+    "job.sample": {"supported": true, "max_slots": 3600},
+    "task.persist": {"supported": true},
+    "maintenance.remote": {"supported": true},
+    "ota": {"supported": true},
+    "display": {"supported": true, "kind": "lcd_1.14", "keys": 2}
+  },
+  "limits": {"rtu_max_regs": 8, "max_fields": 4, "read_retries_max": 1}
+}

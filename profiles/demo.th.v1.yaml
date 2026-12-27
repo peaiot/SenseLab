@@ -1,0 +1,10 @@
+# 演示型号 TH-100（Runtime §4.1）。客户端编译为紧凑设备包后安装。
+profile: demo.th.v1
+model: TH-100
+port: rs485a
+serial: {baud: 9600, format: 8E1}
+read: {unit: 1, fc: 4, address: 0, count: 2}
+fields:
+  - {id: temp, offset: 0, type: i16be, scale: [1, 10], unit: "°C"}
+  - {id: rh, offset: 1, type: u16be, scale: [1, 10], unit: "%RH", range: [0, 100]}
+verification: fixture   # fixture=夹具验证；实机验收后改为 hardware

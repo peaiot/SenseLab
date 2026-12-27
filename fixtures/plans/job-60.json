@@ -1,0 +1,22 @@
+{
+  "profile": "demo.th.v1",
+  "port": "rs485a",
+  "executor": "bridge",
+  "knowledge": {
+    "kb_id": "senselab.base",
+    "content_version": "<内容版本>",
+    "content_digest": "sha256:<32 字节摘要>"
+  },
+  "serial": {"baud": 9600, "format": "8E1"},
+  "read": {"unit": 1, "fc": 4, "address": 0, "count": 2},
+  "period_ms": 1000,
+  "slots": 60,
+  "timeout_ms": 150,
+  "read_retries": 1,
+  "retention": "full_required",
+  "fields": [
+    {"id": "temp", "offset": 0, "type": "i16be", "scale": [1, 10], "bias": 0, "unit": "°C"},
+    {"id": "rh", "offset": 1, "type": "u16be", "scale": [1, 10], "bias": 0, "unit": "%RH"}
+  ],
+  "operators": ["min", "max", "mean", "stddev_population"]
+}

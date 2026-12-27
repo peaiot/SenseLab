@@ -1,0 +1,24 @@
+{
+  "sku": "sl485-lite",
+  "firmware": false,
+  "note": "后置规划，仅主机模拟能力边界；不生成发布镜像",
+  "mcu": "ESP32-S3-WROOM-1 候选",
+  "layouts": [],
+  "ports": ["rs485a"],
+  "modes": ["LISTEN", "BRIDGE", "DEBUG", "JOB"],
+  "capabilities": {
+    "transport.usb": {"supported": true},
+    "transport.ble": {"supported": true},
+    "net.wifi": {"supported": false},
+    "net.mqtt": {"supported": false},
+    "net.subnetra": {"supported": false},
+    "net.cellular": {"supported": false},
+    "transport.dtu": {"supported": false},
+    "job.sample": {"supported": true, "max_slots": 600},
+    "task.persist": {"supported": false},
+    "maintenance.remote": {"supported": false},
+    "ota": {"supported": false},
+    "display": {"supported": false, "kind": "led_x2", "keys": 1}
+  },
+  "limits": {"rtu_max_regs": 8, "max_fields": 4, "read_retries_max": 1}
+}

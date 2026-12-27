@@ -1,0 +1,13 @@
+{
+  "source": "SenseLab_System_Design_v0.7 附录 A；Runtime v0.7 §4.2（手工给定）",
+  "profile": "demo.th.v1",
+  "read": {"unit": 1, "fc": 4, "address": 0, "count": 2},
+  "summary": {"count": 4, "valid": 2, "temp_valid": 2, "rh_valid": 2, "temp_mean": 6.7, "rh_mean": 55.3},
+  "vectors": [
+    {"id": "read_request", "dir": "request", "hex": "01 04 00 00 00 02 71 CB"},
+    {"id": "normal", "dir": "response", "hex": "01 04 04 00 EA 02 29 1A CE", "expect": {"result": "ok", "temp": 23.4, "rh": 55.3}},
+    {"id": "negative_temp", "dir": "response", "hex": "01 04 04 FF 9C 02 29 CB 00", "expect": {"result": "ok", "temp": -10.0, "rh": 55.3}},
+    {"id": "crc_corrupt", "dir": "response", "hex": "01 04 04 00 EA 02 29 1A CF", "expect": {"result": "crc_error"}},
+    {"id": "illegal_address", "dir": "response", "hex": "01 84 02 C2 C1", "expect": {"result": "exception", "exception_code": 2}}
+  ]
+}

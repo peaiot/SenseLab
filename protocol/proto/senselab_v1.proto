@@ -1,0 +1,505 @@
+syntax = "proto3";
+
+package senselab.v1;
+
+// SenseLab Device Protocol v1（系统设计 §7.1–§7.4、Runtime §4.3 / §8.1）。
+// USB 管理口采用 4 字节小端长度前缀 + 序列化 Envelope；
+// BLE 采用分片重组后传递同一消息；JSON 仅作 CLI / MCP / 文档逻辑表示。
+
+enum StatusCode {
+  STATUS_OK = 0;
+  STATUS_VERSION = 1;
+  STATUS_AUTH = 2;
+  STATUS_INVALID_ARG = 3;
+  STATUS_UNSUPPORTED = 4;
+  STATUS_NOT_READY = 5;
+  STATUS_SESSION_BUSY = 6;
+  STATUS_PORT_BUSY = 7;
+  STATUS_LIMIT = 8;
+  STATUS_LINK_LIMIT = 9;
+  STATUS_STALE_BOOT = 10;
+  STATUS_STALE_OP = 11;
+  STATUS_CONFLICT = 12;
+  STATUS_GAP = 13;
+  STATUS_NO_DATA = 14;
+  STATUS_UNKNOWN_OUTCOME = 15;
+}
+
+enum BusMode {
+  BUS_MODE_LISTEN = 0;
+  BUS_MODE_BRIDGE = 1;
+  BUS_MODE_DEBUG = 2;
+  BUS_MODE_JOB = 3;
+  BUS_MODE_RUN = 4;
+  BUS_MODE_DTU = 5;
+}
+
+enum FieldQuality {
+  QUALITY_GOOD = 0;
+  QUALITY_PARTIAL = 1;
+  QUALITY_INSUFFICIENT = 2;
+  QUALITY_INTERRUPTED = 3;
+  QUALITY_INVALID = 4;
+  QUALITY_STALE = 5;
+}
+
+message MutationMeta {
+  uint64 expected_boot = 1;
+  uint64 op_seq = 2;
+  bytes deploy_key = 3; // trusted direct development USB only
+}
+
+message SerialConfig {
+  uint32 baud = 1;
+  uint32 data_bits = 2;
+  string parity = 3; // "N", "E", "O"
+  uint32 stop_bits = 4;
+}
+
+message RtuReadSpec {
+  uint32 unit = 1;    // 1..247
+  uint32 fc = 2;      // 3 or 4
+  uint32 address = 3; // u16
+  uint32 count = 4;   // 1..8
+}
+
+message RequestEnvelope {
+  uint32 v = 1;                 // 主版本，当前为 1
+  uint32 rid = 2;               // 单连接请求号，不参与幂等摘要
+  string op = 3;                // 如 "hello"、"rtu.read"、"protocol.install"
+  MutationMeta mutation = 4;    // 仅副作用操作填写
+  bytes remote_mac = 6; // TCP only, last on wire, see Runtime 6.2
+  bytes body = 5;               // 对应具体 op 的编码载荷
+}
+
+message ResponseEnvelope {
+  uint32 v = 1;
+  uint32 rid = 2;
+  StatusCode status = 3;
+  bool replayed = 4;
+  string error_scope = 5;
+  bool retryable = 6;
+  bytes body = 7;
+}
+
+message HelloResponse {
+  bytes remote_challenge = 15; // TCP only, 24 random bytes
+  bytes bridge_id = 1; // 16 B UUID 或稳定设备标识
+  uint64 boot_id = 2;
+  repeated uint32 supported_versions = 3;
+  string sku = 4;      // "sl485-std" / "sl485-pro" / "sl485-lite"
+  string board_rev = 5;
+  string layout = 6;   // "s31-32" / "s31-16"
+  string firmware_version = 7;
+  BusMode mode = 8;
+  uint64 op_seq_hwm = 9;
+  uint32 active_revision = 10;
+  uint64 rx_monotonic_us = 11;
+  uint64 tx_monotonic_us = 12;
+  repeated string retained_job_ids = 14;
+  repeated string optional_features = 13; // 如 "plan_snapshot", "discovery_v1"
+}
+
+message CapabilityEntry {
+  string name = 1;
+  bool supported = 2;
+  bool ready = 3;
+  bool allowed = 4;
+  uint32 max_slots = 5;
+  string reason = 6; // 如 "SIM_ABSENT", "POWER_LIMIT", "LINK_DOWN"
+}
+
+message CapabilitiesQuery { uint32 page = 1; }
+
+message CapabilitiesResponse {
+  uint32 next_page = 5; // zero ends the list
+  string sku = 1;
+  string board_rev = 2;
+  string layout = 3;
+  repeated CapabilityEntry capabilities = 4;
+}
+
+message PortOpenRequest {
+  string port = 1;
+  SerialConfig serial = 2;
+  uint32 lease_duration_ms = 3;
+}
+
+message RtuReadRequest {
+  string port = 1;
+  RtuReadSpec read = 2;
+  uint32 timeout_ms = 3;
+  uint32 retries = 4;
+}
+
+message RtuReadResponse {
+  repeated uint32 registers = 1;
+  uint32 latency_ms = 2;
+  FieldQuality quality = 3;
+  uint32 exception_code = 4;
+}
+
+message SerialTxRequest {
+  string port = 1;
+  bytes frame = 2;
+  uint32 timeout_ms = 3;
+}
+
+message SerialTxResponse {
+  uint32 tx_seq = 1;
+}
+
+message ProtocolInstallRequest {
+  bytes slpkg_blob = 1; // 紧凑二进制设备协议包（SLPK v1）
+}
+
+message ProtocolInstallResponse {
+  string package_id = 1;
+  uint32 revision = 2;
+  bytes sha256_digest = 3; // 32 B 不可变包摘要
+}
+
+message FieldValue {
+  string id = 1;
+  optional double value = 2; // Absent for an invalid measurement.
+  string unit = 3;
+  FieldQuality quality = 4;
+}
+
+message DeviceReadRequest {
+  string profile = 1;
+  repeated string fields = 2;
+  string source = 3; // "snapshot" 或 "bus"
+}
+
+message DeviceReadResponse {
+  string source = 1;
+  uint32 age_ms = 2;
+  repeated FieldValue values = 3;
+}
+
+message TaskStageRequest {
+  uint32 revision = 1;
+  bytes task_payload = 2;
+}
+
+message TaskStageResponse {
+  bytes candidate_digest = 1; // 32 B SHA-256
+}
+
+message TaskActivateRequest {
+  uint32 expected_revision = 1;
+  bytes expected_digest = 2;
+}
+
+message MaintenanceResponse { bool accepted = 1; }
+
+message MaintenanceRequest {
+  string port = 1;
+  string reason = 2;
+  uint32 expected_revision = 3;
+  uint32 duration_ms = 4;
+}
+
+// Finite JOB control and cursor-based retention (system design §7.2 and §10.2).
+message JobStartRequest {
+  string profile = 1;
+  string port = 2;
+  string knowledge_id = 3;
+  string knowledge_version = 4;
+  bytes knowledge_digest = 5;
+  SerialConfig serial = 6;
+  RtuReadSpec read = 7;
+  uint32 slots = 8;
+  uint32 period_ms = 9;
+  uint32 timeout_ms = 10;
+  uint32 read_retries = 11;
+  string retention = 12;
+  uint32 tail_cap = 13;
+  repeated JobField fields = 14;
+  repeated string operators = 15;
+}
+
+message JobField {
+  string id = 1;
+  uint32 register_offset = 2;
+  string value_type = 3; // e.g. i16be, f32be_ws
+  sint32 scale_num = 4;
+  sint32 scale_den = 5;
+  double bias = 6;
+  string unit = 7;
+}
+
+message JobRef { string job_id = 1; } // job.get, job.cancel, result.release
+message JobStatus {
+  string job_id = 1;
+  string state = 2;
+  uint32 scheduled = 3;
+  uint32 last_produced = 4;
+  optional uint32 final_seq = 5;
+}
+message ResultReadRequest {
+  string job_id = 1;
+  uint32 after_seq = 2;
+  uint32 limit = 3;
+}
+message JobSlot {
+  uint32 seq = 1;
+  string status = 2;
+  uint32 attempts = 3;
+  repeated FieldValue values = 4;
+}
+message ResultPage {
+  repeated JobSlot records = 1;
+  uint32 first_retained = 2;
+  uint32 last_produced = 3;
+  bool more = 4;
+  optional uint32 final_seq = 5;
+  optional uint32 gap_first = 6;
+  optional uint32 gap_last = 7;
+}
+message ResultAckRequest {
+  string job_id = 1;
+  string client = 2;
+  uint32 seq = 3;
+}
+
+// Local development board, read-only. system.status has an empty request.
+message SystemStatusResponse {
+  uint64 boot_id = 1;
+  uint64 uptime_us = 2;
+  uint32 flash_bytes = 3;
+  uint32 psram_bytes = 4;
+  uint32 active_revision = 5;
+  uint32 sample_count = 6;
+  uint32 heartbeat = 7;
+  uint32 free_internal_bytes = 8;
+  uint32 reset_reason = 9; // esp_reset_reason_t
+  string transport = 10;
+  uint32 requests = 11; // complete envelopes on this endpoint since boot
+  string identity = 12;
+  bool sampling = 13;
+  uint32 run_id = 14;
+  uint32 slots = 15;
+  uint32 transactions = 16;
+  uint32 valid_replies = 17;
+  uint32 last_seq = 18;
+  uint32 storage_errors = 19;
+  string last_slot = 20;
+  uint32 period_ms = 21;
+  uint32 window_slots = 22;
+}
+
+message DescribeRequest {
+  string method = 1;
+}
+
+message DescribeResponse {
+  string method = 1;
+  bool read_only = 2;
+  string response_type = 3;
+}
+
+// Development board. Empty sample.read body selects the latest committed window.
+// Both identifiers must be nonzero to select an older one.
+message SampleQuery {
+  uint32 run_id = 1;
+  uint32 seq = 2;
+}
+message WindowField {
+  string name = 1;
+  uint32 valid = 2;
+  string quality = 3;
+  optional double mean = 4;
+}
+message SampleWindow {
+  uint32 run_id = 1;
+  uint32 seq = 2;
+  uint32 revision = 3;
+  uint32 slots = 4;
+  uint32 observed = 5;
+  uint64 end_uptime_us = 6;
+  repeated WindowField fields = 7;
+  uint32 task_id = 8; // 0 for legacy windows
+  uint64 boot_id = 9;
+  optional uint64 utc_ms = 10;
+  uint32 uncertainty_ms = 11;
+}
+// sample.next waits for the scheduled transaction, without a second bus master.
+message SampleSlot {
+  uint32 run_id = 1;
+  uint32 slot = 2;
+  string status = 3;
+  repeated uint32 registers = 4;
+  uint32 exception_code = 5;
+  uint64 end_uptime_us = 6;
+}
+
+message SamplePageRequest {
+  uint64 cursor = 1;
+  uint32 limit = 2;
+}
+message SamplePage {
+  repeated SampleWindow windows = 1;
+  uint64 next_cursor = 2;
+}
+
+message TaskChangeResponse {
+  uint32 active_revision = 1;
+}
+
+// Current TH1 window at the same transaction boundary as TaskDiagnostics.
+// Only SL_SLOT_OK contributes to valid_replies. Field counts can be lower.
+message WindowProgress {
+  uint32 seq = 1;
+  uint32 observed = 2;
+  uint32 valid_replies = 3;
+  uint32 temp_valid = 4;
+  uint32 rh_valid = 5;
+}
+
+message TaskDiagnostics {
+  uint32 task_id = 1;
+  uint32 unit = 2;
+  uint32 fc = 3;
+  uint32 address = 4;
+  uint32 period_ms = 5;
+  uint32 timeout_ms = 6;
+  uint32 window_slots = 7;
+  uint32 min_valid = 8;
+  uint32 run_id = 9;
+  uint32 slots = 10;
+  uint32 transactions = 11;
+  uint32 valid_replies = 12;
+  uint32 last_seq = 13;
+  uint32 timeouts = 14;
+  uint32 crc_errors = 15;
+  uint32 exceptions = 16;
+  uint32 exception_code = 17;
+  uint32 invalid_responses = 18;
+  uint32 skipped = 19;
+  uint32 storage_errors = 20;
+  uint32 max_lateness_ms = 21;
+  uint32 bad_frames = 22;
+  string last_slot = 23;
+  WindowProgress window = 24;
+}
+
+message TaskGroupStatus {
+  uint32 active_revision = 1;
+  uint32 candidate_revision = 2;
+  bytes candidate_digest = 3;
+  uint32 rollback_revision = 4;
+  bool deactivated = 5;
+  repeated TaskDiagnostics tasks = 6;
+  string fault = 7;
+}
+
+message NetworkStatus {
+  bool configured = 1;
+  bool wifi = 2;
+  bool mqtt = 3;
+  uint32 disconnect_reason = 4;
+  uint32 reconnects = 5;
+  uint32 published = 6;
+  uint32 pubacks = 7;
+  uint32 receipts = 8;
+  uint32 retries = 9;
+  uint32 gaps = 10;
+  uint64 tail = 11;
+  uint64 confirmed = 12;
+  uint64 utc_ms = 13;
+  uint32 uncertainty_ms = 14;
+  uint32 syncs = 15;
+  uint32 errors = 16;
+  string ip = 17;
+  bool saved = 18;
+  bool restored = 19;
+  bool tls = 20;
+  uint32 tls_errors = 21;
+  uint32 verify_flags = 22;
+  uint64 pending_first = 23;
+  uint64 pending_last = 24;
+  uint64 gap_first = 25;
+  uint64 gap_last = 26;
+  uint32 tls_code = 27;
+}
+message NetworkSetRequest {
+  bytes settings = 1; // trusted USB only; see protocol/README.md
+}
+message NetworkChangeResponse {
+  bool accepted = 1;
+}
+
+// trace.read on trusted local development UART. No boot selects the oldest
+// retained entry. With a boot ID, resume strictly after the given position.
+message TraceQuery {
+  uint64 boot_id = 1;
+  uint64 after = 2;
+}
+
+message TraceRecord {
+  uint32 task_id = 1;
+  uint32 run_id = 2;
+  uint32 slot = 3;
+  uint64 end_us = 4;
+  string status = 5;
+  bytes tx = 6;
+  bytes rx = 7; // up to 32 bytes of the actual read
+  uint32 rx_len = 8;
+  repeated uint32 registers = 9 [packed = false];
+  uint32 exception_code = 10;
+}
+
+message TracePage {
+  uint64 boot_id = 1;
+  uint64 oldest = 2;
+  uint64 newest = 3;
+  uint64 next_after = 4;
+  repeated TraceRecord records = 5; // consecutive positions ending at next_after
+}
+
+// TCP uses a 4-byte LE length
+// followed by exactly one Envelope (1..384 bytes), bound to the overlay only.
+// net.subnetra.set: trusted local deploy + MutationMeta. Never echo this body.
+message SubnetraConfig {
+  uint32 local_id = 1;     // 1..65535, distinct from hub_id
+  uint32 hub_id = 2;
+  string hub_host = 3;
+  uint32 hub_port = 4;
+  bytes local_ipv4 = 5;    // 4 bytes, network order
+  uint32 local_prefix = 6;
+  bytes allowed_src = 7;   // canonical network address, 4 bytes
+  uint32 allowed_prefix = 8;
+  bytes peer_psk = 9;      // write-only, exactly 32 bytes
+  uint32 mtu = 10;         // 0 selects 1380, otherwise 576..1436
+  uint32 keepalive_secs = 11;
+  bytes observe_key = 13; // local provisioning only
+  bytes deploy_pair_key = 14; // local provisioning only
+  optional bool obfuscate = 12; // absent selects true
+}
+
+message SubnetraSetRequest {
+  oneof operation {
+    SubnetraConfig configure = 1;
+    bool clear = 2; // must be true
+  }
+}
+
+// net.subnetra.status only. set returns NetworkChangeResponse. Never include key material.
+message SubnetraStatus {
+  bool configured = 1;
+  bool ready = 2;
+  string reason = 3;
+  bytes local_ipv4 = 4;
+  uint64 tx_epoch_ns = 5;
+  uint64 rx_epoch_ns = 6;
+  uint64 last_seen_us = 7; // local monotonic time of last accepted packet
+  uint64 tx_packets = 8;
+  uint64 rx_packets = 9;
+  uint64 drop_header = 10;
+  uint64 drop_epoch = 11;
+  uint64 drop_auth = 12;
+  uint64 drop_replay = 13;
+  uint64 drop_ipv4 = 14;
+}

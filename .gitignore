@@ -1,0 +1,6 @@
+/build/
+/clients/cli/target/
+__pycache__/
+*.pyc
+.DS_Store
+.venv/

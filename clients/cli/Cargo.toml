@@ -1,0 +1,24 @@
+[package]
+name = "senselab"
+version = "0.2.0"
+rust-version = "1.89"
+edition = "2021"
+description = "SenseLab CLI 与 MCP 客户端（静态链接公共 C17 基础库）"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[target.'cfg(unix)'.dependencies]
+prost = "0.14"
+nix = { version = "0.31", features = ["term", "fs", "poll"] }
+
+[build-dependencies]
+cc = "1.2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

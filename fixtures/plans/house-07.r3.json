@@ -1,0 +1,19 @@
+{
+  "task_id": "house-07",
+  "revision": 3,
+  "port": "rs485a",
+  "profile": "demo.th.v1",
+  "autostart": true,
+  "period_ms": 5000,
+  "timeout_ms": 150,
+  "read_retries": 1,
+  "steps": [
+    {"op": "device.read", "source": "bus", "fields": ["temp", "rh"]},
+    {"op": "filter.range", "field": "rh", "min": 0, "max": 100},
+    {"op": "stats.mean", "fields": ["temp", "rh"], "slots": 12, "min_valid": 10},
+    {"op": "storage.append", "stream": "minute"},
+    {"op": "mqtt.publish", "connection_ref": "farm-a", "topic": "farm/07/telemetry", "qos": 1}
+  ],
+  "mode": "production",
+  "overflow": "drop_oldest_with_gap"
+}
