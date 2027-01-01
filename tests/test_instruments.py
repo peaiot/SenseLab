@@ -1,11 +1,13 @@
 """Run the packaged entry points outside the source checkout."""
 import json
+import os
+import io
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
-from tools import mcp_lab as lab, manual_pdf
+from tools import mcp_lab as lab, manual_api, meter
 from unittest.mock import patch
 
 CLI = str(Path("clients/cli/target/release/senselab").resolve())
@@ -93,51 +95,69 @@ class Instruments(unittest.TestCase):
         with lab.session(CLI) as c:
             self.assertNotIn("senselab_meter_descriptor", c.tools)
 
-    def test_sdm_catalog_and_address(self):
-        pages = [
-            "SDM120-Modbus RTU Protocol V2.4",
-            "30001 Voltage 4 Volts Float 00 00\n30007 Current 4 Amps Float 00 06",
-        ]
-        with patch.object(manual_pdf, "pages", return_value=pages):
-            catalog = manual_pdf.extract("manual.pdf", inventory=True)["catalog"]
-            self.assertEqual([r["register"] for r in catalog], [30001, 30007])
-            self.assertEqual(catalog[0]["page"], 2)
-            self.assertIn("current,30007,f32,ABCD,1,0,A,2", manual_pdf.extract("manual.pdf", 30007))
-            pages[1] = pages[1].replace("00 06", "00 07")
-            with self.assertRaisesRegex(lab.Rejected, "pdf_address_conflict"):
-                manual_pdf.extract("manual.pdf", 30007)
+    def test_no_implicit_upload(self):
+        pdf = self.root / "private.pdf"
+        pdf.write_bytes(b"%PDF-1.7\nexample")
+        with patch.dict(os.environ, {}, clear=False):
+            for key in ("SL_PDF_API_KEY", "SL_PDF_MODEL", "SL_PDF_API_URL"):
+                os.environ.pop(key, None)
+            self.run_cli("meter", "--manual", pdf, ok=False)
+            self.run_cli("meter", "--manual", pdf, "--send-pdf", ok=False)
+            self.run_cli("mcp", "--stdio", "--meter", "--manual", pdf, "--send-pdf", ok=False)
+        with lab.session(CLI, "--meter", "--manual", str(DATA / "voltage.csv")) as c:
+            self.assertEqual(c.call("senselab_meter_catalog", {})["data"][0]["register"], 30001)
 
-    def test_pdf(self):
-        try:
-            from pypdf import PdfWriter
-            from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
-        except ImportError:
-            self.skipTest("optional pypdf unavailable")
-        pdf = self.root / "meter.pdf"
-        w = PdfWriter()
-        page = w.add_blank_page(width=610, height=300)
-        w.write(str(pdf))
-        self.run_cli("meter", "--manual", pdf, "--unit", "1", ok=False)
-        font = DictionaryObject(
-            {
-                NameObject("/Type"): NameObject("/Font"),
-                NameObject("/Subtype"): NameObject("/Type1"),
-                NameObject("/BaseFont"): NameObject("/Courier"),
-            }
+    @patch.dict(
+        os.environ,
+        SL_PDF_API_URL="https://example.invalid/v1/chat/completions",
+        SL_PDF_API_KEY="test",
+        SL_PDF_MODEL="demo",
+    )
+    @patch("urllib.request.build_opener")
+    def test_external_contract(self, build):
+        pdf = self.root / "private.pdf"
+        pdf.write_bytes(b"%PDF-1.7\nexample")
+        row = dict(id="voltage", register=30001, type="f32", order="ABCD", scale=1, bias=0, unit="V", page=5)
+
+        def response():
+            message = dict(content=json.dumps(dict(registers=[row])))
+            return io.BytesIO(
+                json.dumps(dict(choices=[dict(finish_reason="stop", message=message)])).encode()
+            )
+
+        send = build.return_value.open
+        send.return_value = response()
+        from types import SimpleNamespace
+
+        args = SimpleNamespace(
+            manual=str(pdf),
+            send_pdf=True,
+            private=None,
+            port=None,
+            register=30001,
+            unit=None,
+            frames=None,
+            samples=None,
+            model=None,
+            cli=CLI,
+            id="meter.review",
         )
-        page[NameObject("/Resources")] = DictionaryObject(
-            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        self.assertEqual(meter.run(args)["catalog"], [row])
+        request = send.call_args.args[0]
+        self.assertEqual(request.full_url, os.environ["SL_PDF_API_URL"])
+        self.assertNotIn(b"private.pdf", request.data)
+        self.assertEqual(
+            json.loads(request.data)["messages"][0]["content"][1]["file"]["filename"], "manual.pdf"
         )
-        stream = DecodedStreamObject()
-        stream.set_data(
-            b"BT /F1 11 Tf 30 220 Td (Field Register Format Order Scale Bias Unit) Tj 0 -20 Td (voltage 30001 f32 ABCD 1 0 V) Tj ET"
-        )
-        page[NameObject("/Contents")] = w._add_object(stream)
-        w.write(str(pdf))
-        with lab.session(CLI, "--meter", "--manual", str(pdf)) as c:
-            self.assertEqual(c.call("senselab_meter_catalog", {})["data"][0]["id"], "voltage")
-        out = self.run_cli("meter", "--manual", pdf, "--unit", "1")
-        self.assertEqual(out["request"], "01040000000271cb")
-        self.assertEqual(out["descriptor"]["map"]["fields"][0]["page"], 1)
-        with lab.session(CLI, "--meter", "--manual", str(pdf), "--unit", "1") as c:
-            self.assertEqual(c.call("senselab_meter_descriptor", {})["data"], out["descriptor"])
+        args.send_pdf = False
+        with self.assertRaises(lab.Rejected):
+            meter.run(args)
+        send.assert_called_once()
+        row["register"] = 30007
+        send.return_value = response()
+        with self.assertRaises(lab.Rejected):
+            manual_api.fetch(pdf, 30001)
+        os.environ["SL_PDF_API_URL"] = "http://example.invalid"
+        with self.assertRaises(lab.Rejected):
+            manual_api.fetch(pdf, None)
+        self.assertEqual(send.call_count, 2)

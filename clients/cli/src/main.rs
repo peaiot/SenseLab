@@ -38,7 +38,7 @@ fn print_usage() {
   senselab replay --profile demo.th.v1 < responses.hex\n\
   senselab decode <hex> [--unit 1] [--fc 4] [--address 0] [--count 2] [--profile demo.th.v1]\n\
   senselab pkg inspect <file.slpkg>\n\
-  senselab meter --manual FILE [--unit N] | --samples CSV --label UNIT | --private FILE --frames FILE\n\
+  senselab meter --manual FILE [--send-pdf] [--unit N] | --samples CSV --label UNIT | --private FILE --frames FILE\n\
   senselab commission --usb PORT --manual TABLE --task ID --unit N --period-ms MS [--approve HASH]\n\
   senselab protocol draft | validate FILE | header FILE | analyze FILE UNIT\n\
   senselab mcp --stdio [--meter OFFLINE_OPTIONS | --meter-plan PREVIEW_OPTIONS | --frames FILE [--allow-details] [--allow-evidence]]\n\

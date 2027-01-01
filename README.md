@@ -66,7 +66,7 @@ senselab skill list
 
 [真实模型与 MCP 联测教程](clients/cli/MCP-LAB.md)演示如何让助手查手册、生成配置、核对已有采样任务的新应答，再用符号位对照实验识别误读。可先用公开冷库样例验证，无需硬件。
 
-[仪表接入与 AI 调试](clients/cli/COMMISSION.md)介绍内置的 `meter`、`commission` 和只读 MCP 工具。可从文本 PDF 提取寄存器，复核私有定长帧，用参考读数纠正字序，预览和试运行采样计划。需要本分支构建的 CLI 和 Python 3.11+，PDF 另需 pypdf。
+[仪表接入与 AI 调试](clients/cli/COMMISSION.md)介绍内置的 `meter`、`commission` 和只读 MCP 工具。可按需调用外部 API 处理 PDF，复核私有定长帧，用参考读数纠正字序，预览和试运行采样计划。需要本分支构建的 CLI 和 Python 3.11+。
 
 在支持 MCP 的客户端配置标准输入输出服务。如果客户端找不到命令，请把 command 改为可执行文件的绝对路径。
 

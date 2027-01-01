@@ -16,9 +16,9 @@ import time
 import tty
 
 if __package__:
-    from . import mcp_lab as lab, manual_pdf
+    from . import mcp_lab as lab, manual_api
 else:
-    import mcp_lab as lab, manual_pdf
+    import mcp_lab as lab, manual_api
 
 require = lab.require
 COLUMNS = {
@@ -46,6 +46,8 @@ def number(text):
 
 
 def integer(text):
+    if type(text) is int:
+        return text
     return int(text, 16 if text.lower().startswith("0x") else 10)
 
 
@@ -67,10 +69,14 @@ def table(source):
 
 
 def parse_manual(source, profile):
+    return parse_rows(table(source), profile)
+
+
+def parse_rows(rows, profile):
     aliases = {v: k for k, values in COLUMNS.items() for v in values}
     items = []
     limits = {}
-    for row in table(source):
+    for row in rows:
         r = {aliases.get(k.lower()): v for k, v in row.items()}
         require(None not in r and len(r) == len(row), "unknown_or_duplicate_column")
         require({"id", "type", "order", "scale", "bias", "unit"} <= r.keys(), "incomplete_field")
@@ -331,6 +337,11 @@ def read_text(path):
 
 
 def run(args):
+    is_pdf = bool(args.manual and args.manual.lower().endswith(".pdf"))
+    require(
+        not args.send_pdf or (is_pdf and not args.private and not args.port), "invalid_pdf_upload_options"
+    )
+    require(not is_pdf or args.send_pdf, "pdf_requires_explicit_upload")
     if args.private:
         if __package__:
             from . import private_meter
@@ -338,21 +349,34 @@ def run(args):
             import private_meter
         return private_meter.run(args)
     manual = None
-    if args.manual and args.manual.lower().endswith(".pdf"):
-        require(not args.port, "review_pdf_before_serial")
-        inventory = (
-            args.register is None and args.unit is None and not (args.frames or args.samples or args.model)
-        )
-        extracted = manual_pdf.extract(args.manual, args.register, inventory)
-        if isinstance(extracted, dict):
-            return extracted
-        manual = parse_manual(extracted, args.id)
+    if args.manual:
+        rows = manual_api.fetch(args.manual, args.register) if is_pdf else table(read_text(args.manual))
+        inventory = args.unit is None and not (args.frames or args.samples or args.model or args.port)
+        if not is_pdf and args.register is not None:
+            rows = [
+                row
+                for row in rows
+                if any(
+                    k.lower() in COLUMNS["register"] and integer(v) == args.register for k, v in row.items()
+                )
+            ]
+            require(len(rows) == 1, "register_not_unique")
         if inventory:
-            return {"catalog": draft(args.cli, manual)["map"]["fields"]}
+            catalog = []
+            for row in rows:
+                parsed = parse_rows([row], args.id)
+                field = draft(args.cli, parsed)["map"]["fields"][0]
+                base = 30001 if parsed["function"] == 4 else 40001
+                require(parsed["address"] < 9999, "register_number")
+                catalog.append(
+                    dict(
+                        register=base + parsed["address"], **{k: v for k, v in field.items() if k != "offset"}
+                    )
+                )
+            return {"catalog": catalog}
+        manual = parse_rows(rows, args.id)
     else:
-        require(args.register is None, "pdf_required")
-        if args.manual:
-            manual = parse_manual(read_text(args.manual), args.id)
+        require(args.register is None, "manual_required")
     unit = args.unit
     report = {}
     if args.samples:
@@ -419,11 +443,14 @@ def run(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--cli", default="senselab")
     parser.add_argument("--id", default="meter.review")
     parser.add_argument("--manual")
     parser.add_argument("--register", type=int)
+    parser.add_argument(
+        "--send-pdf", action="store_true", help="send this PDF to the configured external API"
+    )
     parser.add_argument("--private", help="fixed-frame JSON adapter")
     parser.add_argument("--unit", type=int)
     parser.add_argument("--label", help="engineering unit of the unknown reading")

@@ -94,4 +94,4 @@ senselab memory remove north.s31.task
 
 [真实模型联测](MCP-LAB.md)提供可重复执行的冷库样例和 USB 台架流程，列出了模型可见数据、所需权限及错误排查方法。
 
-[仪表接入与 AI 调试](COMMISSION.md)介绍内置的 `meter`、`commission` 和只读 MCP 工具。可从文本 PDF 提取寄存器，复核私有定长帧，用参考读数纠正字序，预览和试运行采样计划。需要本分支构建的 CLI 和 Python 3.11+，PDF 另需 pypdf。
+[仪表接入与 AI 调试](COMMISSION.md)介绍内置的 `meter`、`commission` 和只读 MCP 工具。可按需调用外部 API 处理 PDF，复核私有定长帧，用参考读数纠正字序，预览和试运行采样计划。需要本分支构建的 CLI 和 Python 3.11+。

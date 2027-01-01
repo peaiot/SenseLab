@@ -21,25 +21,23 @@ D=fixtures/meters
 
 表格是按手册整理的最小示例，应答和参考值为独立构造的测试向量。两款外接仪表尚未实测。
 
-- 输入 UTF-8 CSV、TSV 或 Markdown 表格，最多 64 KiB。对于不能自动识别的 PDF 和扫描件先人工摘录，核对型号、手册版本与页码。参考 [CSV](../../fixtures/meters/voltage.csv)、[中文表格](../../fixtures/meters/humidity.md) 和[多字段表](../../fixtures/meters/bench.tsv)。
+- 输入 UTF-8 CSV、TSV 或 Markdown 表格，最多 64 KiB。手册可人工摘录或按下节调用外部 API，核对型号、手册版本与页码。参考 [CSV](../../fixtures/meters/voltage.csv)、[中文表格](../../fixtures/meters/humidity.md) 和[多字段表](../../fixtures/meters/bench.tsv)。
 - `Register` 采用 30001 或 40001 起算的编号。若手册给出报文地址，填 `fc,address`，从 0 起算，可用 `0x`。一个文件只能有一个连续读块。
 - 每个字段写明标识、类型、字序、倍率、加数和单位。工程值等于原值乘以倍率再加上加数。上下限同时给出或同时留空。`descriptor` 可保存后交给 [CLI 或 SDK](PROTOCOL.md)，`rows` 保留逐行质量码，无效值是 `null`。
 
-### 直接读 PDF
+### 需要时交给外部 API
 
-在当前终端准备 Python 虚拟环境。仅 PDF 需要额外安装 pypdf，CLI 使用 PATH 中的 `python3`，隔离模式不会加载用户目录的包。
+客户端不解析 PDF，也不安装 PDF 或 OCR 组件。有寄存器表时直接用本地文件即可。只有本机操作者明确加上 `--send-pdf` 才会将整份 PDF 发送给配置的服务。请先确认文件可外发。指定寄存器只限制返回内容，仍会上传整份手册。
+
+通过本机环境配置 `SL_PDF_API_URL`（完整 HTTPS 接口地址，例如 `https://api.openai.com/v1/chat/completions`）、`SL_PDF_MODEL` 和 `SL_PDF_API_KEY`。接口须支持 [Chat Completions PDF 文件输入](https://developers.openai.com/api/docs/guides/pdf-files/) 和 JSON 对象输出。该凭据独立于 AI 调试凭据。文件上限 16 MiB，客户端使用通用文件名，不跟随重定向，失败时不会改用其他服务。
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install 'pypdf>=6,<8'
-"$CLI" meter --manual "$PDF"
-"$CLI" meter --manual "$PDF" --register 30001 --samples "$D/voltage-pairs.csv"
+"$CLI" meter --manual "$PDF" --send-pdf > catalog.json
+jq -r '(["id","register","type","order","scale","bias","unit","page"], (.catalog[] | [.id,.register,.type,.order,.scale,.bias,.unit,.page])) | @csv' catalog.json > registers.csv
+"$CLI" meter --manual registers.csv --register 30001 --samples "$D/voltage-pairs.csv"
 ```
 
-`PDF` 指向本地 [SDM120 V2.4 手册](https://www.eastroneurope.com/images/uploads/products/protocol/SDM120-MODBUS_Protocol.pdf)。第一条列出支持的字段、寄存器、单位和 PDF 页码。第二条选定电压，核对编号和表内十六进制地址，再用两条独立参考值验证。单独生成读请求时将 `--samples …` 换成 `--unit 1`。本版本支持该版手册中格式和单位匹配的浮点输入寄存器，不会把未识别的行加入目录。
-
-通用文本 PDF 支持一张带完整表头、单行单字段的连续表。示例表头为 `Field Register Format Order Scale Bias Unit`，对应数据行为 `voltage 30001 f32 ABCD 1 0 V`。用 `--unit` 指定站号，省略 `--register`。表头也支持前文的中文别名。源文件上限 16 MiB、120 页，提取文本最多 200 万字符。扫描件、加密文件、跨行合并表格和多表歧义请先人工整理。请核对原页和型号，PDF 输入不能直接驱动串口。
+第一条是唯一的联网步骤。外部服务返回 `registers` 数组，最多 125 项。CLI 校验字段、地址和数据格式，输出 `catalog`。请先对照原页确认型号、字序、倍率和单位，再用独立样本验证。后两条以 SDM120 电压为例，复用本地表格。也可以在第一条加 `--register 30001` 只请求一个字段。禁止把 PDF 上传与串口读取合并到同一命令。MCP 只能使用本地表格，无权发起手册上传。
 
 ### 复核私有二进制应答
 
@@ -61,8 +59,8 @@ printf 'a5019cff41\na5019cff42\n' > frames.hex
 以下命令分别作为 MCP 客户端的启动配置。每次启动只处理本机操作者指定的资料。换文件后重启服务。
 
 ```sh
-"$CLI" mcp --stdio --meter --manual "$PDF"
-"$CLI" mcp --stdio --meter --manual "$PDF" --register 30001 --samples "$D/voltage-pairs.csv"
+"$CLI" mcp --stdio --meter --manual registers.csv
+"$CLI" mcp --stdio --meter --manual registers.csv --register 30001 --samples "$D/voltage-pairs.csv"
 "$CLI" mcp --stdio --meter --private "$D/fixed.json" --samples "$D/fixed-pairs.csv"
 "$CLI" mcp --stdio --meter-plan --usb "$USB" --manual "$D/bench.tsv" --unit "$UNIT" --task "$TASK" --period-ms "$PERIOD"
 ```
@@ -96,7 +94,7 @@ rm "$COPY"
 
 本地先检查帧、参考值和唯一候选。模型通过 MCP 生成修正草稿、校验配置、解码并核对统计。预期 `corrected=true`，字序为 `CDAB`。工具参数或总结与本地结果不符会停止。`accept` 只说明本批应答全部有效，不授予设备操作权限。
 
-默认本地运行。启用模型会分享规范化字段、单位、地址、站号、候选、引用及统计，请先脱敏。原始报文、文件路径、设备身份和部署凭据不发给模型。输出包含现场数据，请在本地妥善保管。
+默认本地运行。启用模型会分享规范化字段、单位、地址、站号、候选、引用及统计，请先脱敏。调试模型不会收到原始报文、文件路径、设备身份和部署凭据。单独指定 `--send-pdf` 时，PDF 服务会收到完整手册。输出包含现场数据，请在本地妥善保管。
 
 ## 3. 在独占的自动换向 RS485 适配器上单次读取
 

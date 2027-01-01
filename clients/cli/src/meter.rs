@@ -9,7 +9,7 @@ fn command(mode: &str, args: &[&str]) -> Result<Command, &'static str> {
     );
     for (name, source) in [
         ("mcp_lab", include_str!("../../../tools/mcp_lab.py")),
-        ("manual_pdf", include_str!("../../../tools/manual_pdf.py")),
+        ("manual_api", include_str!("../../../tools/manual_api.py")),
         ("meter", include_str!("../../../tools/meter.py")),
         (
             "private_meter",
@@ -43,12 +43,16 @@ except Exception:
         "TMPDIR",
         "LC_ALL",
         "SL_DEPLOY_KEY_FILE",
+        "SL_PDF_API_URL",
+        "SL_PDF_API_KEY",
+        "SL_PDF_MODEL",
         "ANTHROPIC_BASE_URL",
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
     ] {
         if (key == "SL_DEPLOY_KEY_FILE" && mode != "commission")
             || (key.starts_with("ANTHROPIC_") && !args.contains(&"--model"))
+            || (key.starts_with("SL_PDF_") && !args.contains(&"--send-pdf"))
         {
             continue;
         }
@@ -143,7 +147,7 @@ impl Snapshot {
         let entries = if self.0.get("catalog").is_some() {
             vec![(
                 "senselab_meter_catalog",
-                "读取已选 PDF 中支持的字段与页码。",
+                "读取已选寄存器表中的字段与页码。",
             )]
         } else if self.0.get("preview").is_some() {
             vec![(
