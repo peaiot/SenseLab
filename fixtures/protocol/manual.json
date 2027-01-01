@@ -1,0 +1,11 @@
+{
+  "id": "demo.th",
+  "revision": 1,
+  "function": 4,
+  "address": 0,
+  "fields": [
+    {"id":"temp","offset":0,"type":"i16","order":"AB","scale":0.1,"bias":0,"unit":"°C","page":2},
+    {"id":"rh","offset":1,"type":"u16","order":"AB","scale":0.1,"bias":0,"unit":"%RH","page":2}
+  ],
+  "limits":{"rh":{"min":0,"max":100}}
+}

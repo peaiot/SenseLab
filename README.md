@@ -6,6 +6,8 @@
 
 用一条命令复核 Modbus RTU 应答，连接 SenseLab 设备，检查采样计划。CLI 内置 10 个技能，支持离线查阅仪表资料、保存现场笔记和通过 MCP 提供只读工具。需要嵌入自己的应用时，可直接使用 C17 SDK。
 
+**自定义仪表协议（源码版）**　[从手册生成配置](clients/cli/PROTOCOL.md)，在[在线实验室](https://senselab.talkincode.net/lab/#custom)、CLI 和 [C17 SDK](clients/sdk/README.md) 中复核同一批应答。支持只读 MCP 工具，当前已发布的 v0.2.0 安装包不含此功能。
+
 ## 快速安装
 
 先查看 [GitHub Releases](https://github.com/peaiot/SenseLab/releases)。**如果还没有正式版本，请先用下方的源码安装。** 有正式版本后，在 macOS 或 Linux 执行以下命令即可安装最新稳定版。需要 curl、tar 和 sha256sum 或 shasum。

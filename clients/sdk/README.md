@@ -1,6 +1,8 @@
-# TH-100 原始应答复核
+# C17 SDK
 
-C17 [复核接口](include/senselab/replay.h) 使用 公共库的 Modbus RTU 校验、字段解码和在线统计。Rust CLI、只读 MCP 和 Android JNI 都调用这一接口。仅支持 [demo.th.v1](../../profiles/demo.th.v1.yaml)，即从站 1、FC04、起始地址 0、两个大端寄存器。温度为有符号数，湿度为无符号数，均除以 10。应答本身不含起始地址，使用前须核对采样请求和型号。
+## TH-100 原始应答复核
+
+C17 [复核接口](include/senselab/replay.h) 使用公共库的 Modbus RTU 校验、字段解码和在线统计。Rust CLI、只读 MCP 和 Android JNI 都调用这一接口。仅支持 [demo.th.v1](../../profiles/demo.th.v1.yaml)，即从站 1、FC04、起始地址 0、两个大端寄存器。温度为有符号数，湿度为无符号数，均除以 10。应答本身不含起始地址，使用前须核对采样请求和型号。
 
 ## 命令行
 
@@ -26,3 +28,19 @@ jq -r '.vectors[] | select(.dir == "response") | .hex' fixtures/vectors/modbus_r
 四帧示例中，正常和负温应答的温度均值为 (23.4 − 10.0) / 2 = 6.7 °C，湿度均值为 55.3 %RH。第三帧 CRC 错误，第四帧为异常码 0x02。后两帧不计入均值。
 
 运行 `make test-core` 检查 C17 接口。MCP 也提供只读工具 `senselab_rtu_replay`。
+
+## 自定义寄存器读块
+
+按[协议教程](../cli/PROTOCOL.md)生成 meter.json，或使用实验室导出的完整协议。下面的命令在仓库根目录执行。头文件只有只读描述，不含原始应答。修改后重新生成，运行时无需 JSON 解析器。
+
+```sh
+make sdk cli
+clients/cli/target/release/senselab protocol header meter.json |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["header"])' > build/meter.h
+cc -std=c17 -Icommon/include -Iclients/sdk/include -Ibuild clients/sdk/examples/meter.c build/libsenselab.a -lm -o build/meter
+build/meter
+```
+
+示例用第一条冷库应答，预期为 −10 和 55.3。生成的 meter_read 使用占位站号 1，在副本上按实际站号修改。字段顺序与 JSON 数组一致。sl_protocol_validate 返回 0 表示有效，负值表示读块或指针错误，正值为第一个错误字段的序号，从 1 开始。
+
+sl_protocol_decode 每次处理一条完整应答，输入和输出内存由调用方提供。返回值非零时不能消费结果。成功时仍需逐字段检查 quality，只有 SL_SAMPLE_GOOD 才能参与统计。其他读数为 NAN。缺测传入 NULL 和长度 0。协议描述只供离线解码，不改变设备端任务上限。

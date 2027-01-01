@@ -5,6 +5,7 @@ mod ffi;
 mod mcp;
 mod skills;
 mod library;
+mod protocol;
 mod replay;
 #[cfg(unix)]
 mod live;
@@ -35,7 +36,8 @@ fn print_usage() {
   senselab replay --profile demo.th.v1 < responses.hex\n\
   senselab decode <hex> [--unit 1] [--fc 4] [--address 0] [--count 2] [--profile demo.th.v1]\n\
   senselab pkg inspect <file.slpkg>\n\
-  senselab mcp --stdio\n\
+  senselab protocol draft | validate FILE | header FILE | analyze FILE UNIT\n\
+  senselab mcp --stdio [--frames FILE] [--allow-details] [--allow-evidence]\n\
   senselab --target usb:///dev/<port> <hello|capabilities|status|describe METHOD|rtu read|trace read [BOOT_ID AFTER]|trace export FILE.json [BOOT_ID AFTER]|history [RUN SEQ | page [LIMIT [CURSOR]] | export FILE.csv [LIMIT]]>\n\
   senselab --target tcp://IP:7485 <hello|capabilities|status|describe METHOD|task|network status|history|trace|subnetra status|maintenance hold REV MS|mcp --stdio>\n\
   senselab --target usb:///dev/<port> subnetra <save FILE.json|status|off>\n\
@@ -70,6 +72,7 @@ fn run(args: &[String]) -> i32 {
         ["--version"] | ["-V"] => Ok(json!({"version":env!("CARGO_PKG_VERSION")})),
         ["doctor"] | ["--json", "doctor"] => library::doctor(),
         [kind @ ("kb" | "memory"), rest @ ..] => library::execute(kind, rest),
+        ["protocol", rest @ ..] => protocol::run(rest).map_err(Into::into),
         ["skill", rest @ ..] => match skills::dispatch(rest) {
             Ok(code) => return code,
             Err(err) => Err(err.into()),
@@ -280,7 +283,7 @@ fn run_command(args: &[String]) -> i32 {
                 eprintln!("用法: senselab mcp --stdio");
                 return 2;
             }
-            mcp::run_stdio()
+            mcp::run_stdio(&args[2..].iter().map(String::as_str).collect::<Vec<_>>())
         }
         other => {
             eprintln!("未知子命令: {other}");
@@ -413,7 +416,7 @@ mod tests {
         assert_eq!(init["result"]["serverInfo"]["name"], "senselab");
 
         let list = mcp::handle_message(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap();
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 7);
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 13);
 
         let call = mcp::handle_message(&json!({
             "jsonrpc": "2.0",

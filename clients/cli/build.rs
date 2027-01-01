@@ -20,6 +20,7 @@ fn main() {
         .flag_if_supported("-Werror")
         .include(sdk.join("include"))
         .file(sdk.join("replay.c"))
+        .file(sdk.join("protocol.c"))
         .file(&shim);
 
     for name in [

@@ -13,6 +13,7 @@ static void run(const char *name, void (*fn)(void))
 int main(void)
 {
     run("replay", test_replay);
+    run("protocol", test_protocol);
     run("ble", test_ble);
     run("crc16", test_crc16);
     run("modbus_rtu", test_modbus_rtu);

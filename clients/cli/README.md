@@ -87,3 +87,7 @@ senselab memory remove north.s31.task
 标准输出为 JSON，帮助和诊断在标准错误。`doctor` 与 `--json doctor` 等价，只检查本地库，不验证设备在线。新增本地命令失败时退出 2 并在标准错误返回 `{"error":"..."}`。技能执行沿用底层命令的结果、错误和退出码。脚本同时检查退出码、result 和字段质量。原生命令见 `senselab --help`。
 
 `senselab mcp --stdio` 增加 `senselab_skills` 和 `senselab_kb_search`，只公开内置说明和参考资料。此限制仅适用于这两个工具，拥有本机 shell 权限的调用方仍可按操作系统权限读取本地文件。
+
+## 自定义仪表协议（源码构建）
+
+见[手册摘录、CLI、MCP 与 SDK 完整示例](PROTOCOL.md)。`protocol draft` 接受结构化手册摘录，`validate` 校验完整 JSON，`analyze` 按字段统计，`header` 导出 C17 定义。新增六个工具只处理离线配置和启动时选定的应答样本。

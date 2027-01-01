@@ -1,7 +1,7 @@
 CC ?= cc
 CFLAGS ?= -O2
 FLAGS = -std=c17 -Wall -Wextra -Werror -Wpedantic -Icommon/include -Iclients/sdk/include
-SOURCES := $(wildcard common/src/*.c) clients/sdk/replay.c
+SOURCES := $(wildcard common/src/*.c) clients/sdk/replay.c clients/sdk/protocol.c
 HEADERS := $(wildcard common/include/senselab/*.h clients/sdk/include/senselab/*.h)
 OBJECTS := $(SOURCES:%.c=build/%.o)
 CARGO_FLAGS := --locked --manifest-path clients/cli/Cargo.toml --target-dir clients/cli/target

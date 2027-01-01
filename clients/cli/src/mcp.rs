@@ -1,7 +1,7 @@
 //! MCP（Model Context Protocol）JSON-RPC 2.0 over stdio。
 //! 严格遵守系统设计 §14：标准输出仅承载协议，诊断写标准错误；默认工具集只读、不发总线帧。
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 
 use serde_json::{json, Value};
 
@@ -9,7 +9,7 @@ use crate::commands;
 use crate::ffi::DeviceFlags;
 
 fn tool_definitions() -> Value {
-    json!([
+    let mut tools = json!([
         {
             "name":"senselab_skills",
             "description":"列出预置只读技能和 CLI 参数，不连接设备。",
@@ -85,7 +85,9 @@ fn tool_definitions() -> Value {
                 }
             }
         }
-    ])
+    ]);
+    tools.as_array_mut().unwrap().extend(crate::protocol::tools());
+    tools
 }
 
 fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
@@ -201,31 +203,51 @@ pub fn handle_message(msg: &Value) -> Option<Value> {
     }
 }
 
-pub fn run_stdio() -> i32 {
-    serve(handle_message)
+pub fn run_stdio(args: &[&str]) -> i32 {
+    let mut session = match crate::protocol::Session::new(args) {
+        Ok(s) => s,
+        Err(e) => { eprintln!("{e}"); return 2; }
+    };
+    serve(|msg| {
+        let name = msg["params"]["name"].as_str().unwrap_or("");
+        if msg["method"] != "tools/call" || !name.starts_with("senselab_protocol_") {
+            return handle_message(msg);
+        }
+        let id = msg.get("id")?;
+        let data = session.call(name, &msg["params"]["arguments"]).unwrap_or_else(|code|
+            json!({"version":1,"ok":false,"error":{"code":code,"retryable":false}}));
+        Some(json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":data.to_string()}],
+            "structuredContent":data,"isError":data["ok"]!=true}}))
+    })
 }
 
-pub(crate) fn serve(handle: impl Fn(&Value) -> Option<Value>) -> i32 {
+pub(crate) fn serve(mut handle: impl FnMut(&Value) -> Option<Value>) -> i32 {
     let stdin = io::stdin();
     let mut stdout = io::stdout().lock();
-    for line in stdin.lock().lines() {
-        let line = match line {
-            Ok(l) => l,
-            Err(e) => {
-                eprintln!("senselab mcp: stdin error: {e}");
+    let mut input = stdin.lock();
+    // Limit each local RPC envelope before allocating or parsing nested data.
+    const MAX: u64 = 1024 * 1024;
+    loop {
+        let mut line = String::new();
+        match input.by_ref().take(MAX + 1).read_line(&mut line) {
+            Ok(0) => break,
+            Ok(n) if n as u64 > MAX => {
+                eprintln!("senselab mcp: message too large");
                 return 1;
             }
-        };
+            Ok(_) => {}
+            Err(_) => return 1,
+        }
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
-        let resp = match serde_json::from_str::<Value>(trimmed) {
+        let resp = match crate::protocol::strict(trimmed) {
             Ok(msg) => handle(&msg),
-            Err(e) => Some(json!({
+            Err(_) => Some(json!({
                 "jsonrpc": "2.0",
                 "id": null,
-                "error": {"code": -32700, "message": format!("Parse error: {e}")}
+                "error": {"code": -32700, "message": "Parse error"}
             })),
         };
         if let Some(r) = resp {

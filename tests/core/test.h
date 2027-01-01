@@ -38,6 +38,7 @@ extern int sl_test_checks;
         }                                                                                \
     } while (0)
 
+void test_protocol(void);
 void test_replay(void);
 void test_ble(void);
 void test_crc16(void);
