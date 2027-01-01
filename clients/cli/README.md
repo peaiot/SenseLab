@@ -91,3 +91,5 @@ senselab memory remove north.s31.task
 ## 自定义仪表协议（v0.3.0 起）
 
 见[手册摘录、CLI、MCP 与 SDK 完整示例](PROTOCOL.md)。`protocol draft` 接受结构化手册摘录，`validate` 校验完整 JSON，`analyze` 按字段统计，`header` 导出 C17 定义。新增六个工具只处理离线配置和启动时选定的应答样本。
+
+[真实模型联测](MCP-LAB.md)提供可重复执行的冷库样例和 USB 台架流程，列出了模型可见数据、所需权限及错误排查方法。

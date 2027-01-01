@@ -18,3 +18,9 @@ senselab skill run decode '01 04 04 00 EA 02 29 1A CE'
 senselab skill run identity --target "$SENSELAB_TARGET"
 senselab skill run sampling --target "$SENSELAB_TARGET"
 ```
+
+## 按仪表手册复核一批应答
+
+用 senselab_kb_search 核对读块与字段依据。缺少符号、字序、倍率或起始地址时，先向用户确认。依次用 senselab_protocol_draft 和 senselab_protocol_validate 生成、检查配置。向外部模型发送任何现场统计前先确认分享范围。
+
+仅对用户选定的 selected 批次调用 senselab_protocol_decode 和 senselab_protocol_summary。区分各字段有效数与总帧数。需要验证符号位时，只在离线副本中提高修订号并改变一个字段，校验后用 senselab_protocol_compare 比较。senselab_protocol_evidence 需要额外授权。工具拒绝访问时不改用终端读取受限数据。
