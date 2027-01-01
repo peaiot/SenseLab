@@ -1,0 +1,2 @@
+Field,Register,Format,Order,Multiplier,Bias,Unit,Page
+voltage,30001,Float,MSW first,1,0,V,5

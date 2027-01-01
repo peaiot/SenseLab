@@ -1,0 +1,3 @@
+id	fc	address	type	order	scale	bias	unit	min	max
+temp	04	0	i16	AB	0.1	0	°C	-	-
+rh	04	1	u16	AB	0.1	0	%RH	0	100

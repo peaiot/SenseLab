@@ -93,3 +93,5 @@ senselab memory remove north.s31.task
 见[手册摘录、CLI、MCP 与 SDK 完整示例](PROTOCOL.md)。`protocol draft` 接受结构化手册摘录，`validate` 校验完整 JSON，`analyze` 按字段统计，`header` 导出 C17 定义。新增六个工具只处理离线配置和启动时选定的应答样本。
 
 [真实模型联测](MCP-LAB.md)提供可重复执行的冷库样例和 USB 台架流程，列出了模型可见数据、所需权限及错误排查方法。
+
+[仪表接入与 AI 调试](COMMISSION.md)演示如何整理厂家寄存器表、用独立读数校正字序、直连读取，以及在管理口确认采样计划并试运行后回退。需要源码版工具。

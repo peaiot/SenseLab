@@ -166,6 +166,18 @@ fn hex(data: &[u8]) -> String {
 
 pub(super) fn prepare(args: &[String], req: &mut Request) -> Result<&'static str> {
     let mut change = Change::default();
+    // An explicit prefix prevents old clients from silently skipping this guard.
+    let args = match args {
+        [prefix, op, ..] if prefix == "checked" => {
+            if !matches!(op.as_str(), "stage" | "activate" | "rollback")
+                || std::env::var("SL_EXPECT_SESSION").is_err()
+            {
+                return Err("checked 需要绑定设备会话的任务变更".into());
+            }
+            &args[1..]
+        }
+        _ => args,
+    };
     let op = match args {
         [cmd] if matches!(cmd.as_str(), "status" | "get" | "diag") => return Ok("task.get"),
         [cmd, file] if cmd == "stage" => {
@@ -233,6 +245,13 @@ pub(super) fn change(port: &mut Port, req: &mut Request) -> Result<Response> {
     }
     super::decode(&query, &response.body)?;
     let hello = Hello::decode(response.body.as_slice())?;
+    if let Some(expected) = std::env::var_os("SL_EXPECT_SESSION") {
+        let current = format!("{}:{}:{}:{}", hex(&hello.bridge_id), hello.boot_id,
+                              hello.active_revision, hello.op_seq_hwm);
+        if tcp || expected.to_str() != Some(current.as_str()) {
+            return Err("设备、启动号、修订或操作序号已改变，拒绝写入".into());
+        }
+    }
     req.rid += 1;
     // Persist intent without the credential. Lost acknowledgements must reuse the
     // same boot, sequence and business payload, even after a CLI restart.
