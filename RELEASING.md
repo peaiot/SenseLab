@@ -2,7 +2,7 @@
 
 ## 验收候选版本
 
-首个候选版本为 v0.2.0。版本号来自 clients/cli/Cargo.toml。使用 rustup 管理的工具链，并确保 rustc 和 cargo 来自同一个工具链。打包需要标准库声明。
+本次版本为 v0.3.0。版本号来自 clients/cli/Cargo.toml。使用 rustup 管理的工具链，并确保 rustc 和 cargo 来自同一个工具链。打包需要标准库声明。
 
 ```sh
 rustup component add rust-docs
@@ -27,8 +27,8 @@ python3 tools/bundle_cli.py --target x86_64-unknown-linux-musl
 
 ```sh
 git fetch origin main --tags
-git tag -a v0.2.0 origin/main -m "SenseLab CLI v0.2.0"
-git push origin refs/tags/v0.2.0
+git tag -a v0.3.0 origin/main -m "SenseLab CLI v0.3.0"
+git push origin refs/tags/v0.3.0
 ```
 
 只有 peaiot/SenseLab 的 v 开头标签推送可进入发布流程。标签必须与清单中的稳定版号完全一致。标签构建重新验收后，发布作业使用临时写权限创建 GitHub Release，上传全部六个文件并生成更新说明。手动执行工作流不会发布。

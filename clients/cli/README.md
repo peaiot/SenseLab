@@ -1,14 +1,14 @@
-# SenseLab CLI 0.2
+# SenseLab CLI 0.3
 
 ## 安装和升级
 
 ### 使用 GitHub Release
 
-正式版可从 https://github.com/peaiot/SenseLab/releases 下载。安装前可先查看脚本。下例以 v0.2.0 为例，需等该版本发布后使用。
+正式版可从 https://github.com/peaiot/SenseLab/releases 下载。安装前可先查看脚本。下例以 v0.3.0 为例。
 
 ```sh
-curl -fsSL https://github.com/peaiot/SenseLab/releases/download/v0.2.0/install.sh -o install-senselab.sh &&
-  SENSELAB_VERSION=v0.2.0 PREFIX="$HOME/.local" sh install-senselab.sh
+curl -fsSL https://github.com/peaiot/SenseLab/releases/download/v0.3.0/install.sh -o install-senselab.sh &&
+  SENSELAB_VERSION=v0.3.0 PREFIX="$HOME/.local" sh install-senselab.sh
 ```
 
 省略 SENSELAB_VERSION 时读取最新正式版的 VERSION。可用 SENSELAB_SHA256 指定从可信渠道独立取得的安装包摘要（64 位小写十六进制）。同一 Release 的 SHA256SUMS 可以检查传输完整性，不能独立证明发布者身份。
@@ -88,6 +88,6 @@ senselab memory remove north.s31.task
 
 `senselab mcp --stdio` 增加 `senselab_skills` 和 `senselab_kb_search`，只公开内置说明和参考资料。此限制仅适用于这两个工具，拥有本机 shell 权限的调用方仍可按操作系统权限读取本地文件。
 
-## 自定义仪表协议（源码构建）
+## 自定义仪表协议（v0.3.0 起）
 
 见[手册摘录、CLI、MCP 与 SDK 完整示例](PROTOCOL.md)。`protocol draft` 接受结构化手册摘录，`validate` 校验完整 JSON，`analyze` 按字段统计，`header` 导出 C17 定义。新增六个工具只处理离线配置和启动时选定的应答样本。
