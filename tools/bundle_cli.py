@@ -69,6 +69,13 @@ def bundle(binary, label, sources):
     files.update({"senselab": binary.read_bytes(),
                   "README.md": Path("clients/cli/README.md").read_bytes(),
                   "install.sh": Path("clients/cli/install.sh").read_bytes()})
+    for guide in ("COMMISSION.md", "MCP-LAB.md", "PROTOCOL.md"):
+        files[guide] = (Path("clients/cli") / guide).read_bytes().replace(b"../../fixtures/meters/", b"fixtures/meters/")
+    # Never collect local manuals, captures or device data by glob.
+    for sample in ("ambiguous.csv", "bench.tsv", "fixed-pairs.csv", "fixed.json", "humidity-pairs.csv",
+                   "humidity.md", "unknown.csv", "voltage-pairs.csv", "voltage.csv"):
+        fixture = Path("fixtures/meters") / sample
+        files[fixture.as_posix()] = fixture.read_bytes()
     for name in ("LICENSE", "NOTICE.md"):
         files[name] = (sources / name).read_bytes()
     mono = "third_party/monocypher/LICENCE.md"

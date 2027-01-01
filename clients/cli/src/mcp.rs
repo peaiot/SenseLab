@@ -204,11 +204,30 @@ pub fn handle_message(msg: &Value) -> Option<Value> {
 }
 
 pub fn run_stdio(args: &[&str]) -> i32 {
+    #[cfg(unix)]
+    let (snapshot, args) = match args {
+        [flag @ ("--meter" | "--meter-plan"), options @ ..] => {
+            let result = if *flag == "--meter" {
+                crate::meter::Snapshot::open(options)
+            } else {
+                crate::meter::Snapshot::preview(options)
+            };
+            match result {
+                Ok(v) => (Some(v), &args[..0]),
+                Err(e) => { eprintln!("{e}"); return 2; }
+            }
+        },
+        _ => (None, args),
+    };
     let mut session = match crate::protocol::Session::new(args) {
         Ok(s) => s,
         Err(e) => { eprintln!("{e}"); return 2; }
     };
     serve(|msg| {
+        #[cfg(unix)]
+        if let Some(reply) = snapshot.as_ref().and_then(|s| s.handle(msg)) {
+            return Some(reply);
+        }
         let name = msg["params"]["name"].as_str().unwrap_or("");
         if msg["method"] != "tools/call" || !name.starts_with("senselab_protocol_") {
             return handle_message(msg);

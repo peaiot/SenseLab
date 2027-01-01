@@ -1,0 +1,9 @@
+{
+  "schema": "senselab.fixed/1",
+  "length": 5,
+  "prefix": "a501",
+  "checksum": "sum8",
+  "fields": [
+    {"id":"temperature","offset":2,"type":"u16","order":"AB","scale":1,"bias":0,"unit":"°C"}
+  ]
+}

@@ -16,6 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+EMBEDDED_MANUAL = None
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures/protocol"
 KB = "senselab_kb_search"
 PREFIX = "senselab_protocol_"
@@ -49,7 +50,7 @@ def same(left, right):
 
 def reviewed_manual():
     # Independent reviewed fixture, never included in the model prompt.
-    expected = json.loads((FIXTURES / "manual.json").read_text())
+    expected = json.loads(EMBEDDED_MANUAL or (FIXTURES / "manual.json").read_text())
     for field in expected["fields"]:
         del field["page"]
     return expected

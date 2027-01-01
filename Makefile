@@ -36,6 +36,7 @@ test-sim: cli compile-kb
 	python3 -m unittest discover -s tests -p 'test_public.py' -v
 	python3 -m unittest discover -s tests -p 'test_mcp_lab.py' -v
 	python3 -m unittest discover -s tests -p 'test_meter.py' -v
+	python3 -m unittest discover -s tests -p 'test_instruments.py' -v
 
 check: test-core test-cli test-sim
 

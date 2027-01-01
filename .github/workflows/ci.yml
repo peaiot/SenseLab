@@ -13,7 +13,14 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup component add rust-docs
-      - run: make check cli-bundle
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/instruments"
+          . "$RUNNER_TEMP/instruments/bin/activate"
+          python3 -m pip install 'pypdf>=6,<8'
+          make check cli-bundle
       - run: |
           PREFIX="$RUNNER_TEMP/sl" make install-cli
           "$RUNNER_TEMP/sl/bin/senselab" doctor

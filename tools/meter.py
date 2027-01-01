@@ -1,4 +1,4 @@
-"""Read-only Modbus commissioning. Run from a checkout with Python 3.11+ on Unix."""
+"""Read-only meter commissioning. Run from a checkout with Python 3.11+ on Unix."""
 import argparse
 import csv
 import json
@@ -16,9 +16,9 @@ import time
 import tty
 
 if __package__:
-    from . import mcp_lab as lab
+    from . import mcp_lab as lab, manual_pdf
 else:
-    import mcp_lab as lab
+    import mcp_lab as lab, manual_pdf
 
 require = lab.require
 COLUMNS = {
@@ -170,6 +170,10 @@ def candidates(source, tolerance):
         len({v for data, v in samples}) >= 2 and len({d for d, v in samples}) >= 2, "need_distinct_samples"
     )
     unit, fc, addr, count = struct.unpack(">BBHH", first[:-2])
+    return dict(unit=unit, function=fc, address=addr, count=count, **fit_values(samples, count, tolerance))
+
+
+def fit_values(samples, count, tolerance):
     require(count in ORDERS, "single_field_only")
     hits = []
     for kind, code in TYPES.items():
@@ -185,10 +189,6 @@ def candidates(source, tolerance):
                 if all(abs(x * scale - v) <= tolerance for x, (_, v) in zip(raw, samples)):
                     hits.append(dict(type=kind, order=order, scale=scale))
     return dict(
-        unit=unit,
-        function=fc,
-        address=addr,
-        count=count,
         candidates=hits,
         decision="unique" if len(hits) == 1 else "ambiguous" if hits else "unsupported",
     )
@@ -331,7 +331,28 @@ def read_text(path):
 
 
 def run(args):
-    manual = parse_manual(read_text(args.manual), args.id) if args.manual else None
+    if args.private:
+        if __package__:
+            from . import private_meter
+        else:
+            import private_meter
+        return private_meter.run(args)
+    manual = None
+    if args.manual and args.manual.lower().endswith(".pdf"):
+        require(not args.port, "review_pdf_before_serial")
+        inventory = (
+            args.register is None and args.unit is None and not (args.frames or args.samples or args.model)
+        )
+        extracted = manual_pdf.extract(args.manual, args.register, inventory)
+        if isinstance(extracted, dict):
+            return extracted
+        manual = parse_manual(extracted, args.id)
+        if inventory:
+            return {"catalog": draft(args.cli, manual)["map"]["fields"]}
+    else:
+        require(args.register is None, "pdf_required")
+        if args.manual:
+            manual = parse_manual(read_text(args.manual), args.id)
     unit = args.unit
     report = {}
     if args.samples:
@@ -402,6 +423,8 @@ def main():
     parser.add_argument("--cli", default="senselab")
     parser.add_argument("--id", default="meter.review")
     parser.add_argument("--manual")
+    parser.add_argument("--register", type=int)
+    parser.add_argument("--private", help="fixed-frame JSON adapter")
     parser.add_argument("--unit", type=int)
     parser.add_argument("--label", help="engineering unit of the unknown reading")
     parser.add_argument("--tolerance", type=float, default=1e-5)
@@ -416,7 +439,7 @@ def main():
     parser.add_argument("--share-rules-and-summary", action="store_true")
     report = run(parser.parse_args())
     print(lab.encode(report))
-    return 0 if "descriptor" in report else 1
+    return 0 if "descriptor" in report or "catalog" in report else 1
 
 
 if __name__ == "__main__":

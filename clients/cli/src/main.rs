@@ -3,6 +3,8 @@ mod ble;
 mod commands;
 mod ffi;
 mod mcp;
+#[cfg(unix)]
+mod meter;
 mod skills;
 mod library;
 mod protocol;
@@ -36,8 +38,10 @@ fn print_usage() {
   senselab replay --profile demo.th.v1 < responses.hex\n\
   senselab decode <hex> [--unit 1] [--fc 4] [--address 0] [--count 2] [--profile demo.th.v1]\n\
   senselab pkg inspect <file.slpkg>\n\
+  senselab meter --manual FILE [--unit N] | --samples CSV --label UNIT | --private FILE --frames FILE\n\
+  senselab commission --usb PORT --manual TABLE --task ID --unit N --period-ms MS [--approve HASH]\n\
   senselab protocol draft | validate FILE | header FILE | analyze FILE UNIT\n\
-  senselab mcp --stdio [--frames FILE] [--allow-details] [--allow-evidence]\n\
+  senselab mcp --stdio [--meter OFFLINE_OPTIONS | --meter-plan PREVIEW_OPTIONS | --frames FILE [--allow-details] [--allow-evidence]]\n\
   senselab --target usb:///dev/<port> <hello|capabilities|status|describe METHOD|rtu read|trace read [BOOT_ID AFTER]|trace export FILE.json [BOOT_ID AFTER]|history [RUN SEQ | page [LIMIT [CURSOR]] | export FILE.csv [LIMIT]]>\n\
   senselab --target tcp://IP:7485 <hello|capabilities|status|describe METHOD|task|network status|history|trace|subnetra status|maintenance hold REV MS|mcp --stdio>\n\
   senselab --target usb:///dev/<port> subnetra <save FILE.json|status|off>\n\
@@ -72,6 +76,8 @@ fn run(args: &[String]) -> i32 {
         ["--version"] | ["-V"] => Ok(json!({"version":env!("CARGO_PKG_VERSION")})),
         ["doctor"] | ["--json", "doctor"] => library::doctor(),
         [kind @ ("kb" | "memory"), rest @ ..] => library::execute(kind, rest),
+        #[cfg(unix)]
+        [mode @ ("meter" | "commission"), rest @ ..] => return meter::run(mode, rest),
         ["protocol", rest @ ..] => protocol::run(rest).map_err(Into::into),
         ["skill", rest @ ..] => match skills::dispatch(rest) {
             Ok(code) => return code,
